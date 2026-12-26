@@ -55,7 +55,8 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 body.film #cap.on{opacity:1}body.white #cap,body.intro #cap{opacity:0!important}
 #corner{position:fixed;right:14px;bottom:10px;display:none;z-index:2}body.film:not(.intro):not(.white) #corner{display:flex}
 #corner button{background:none;border:0;height:44px;padding:0 10px;color:var(--dim);cursor:pointer}#corner button:hover{color:var(--ink)}
-#tap{position:fixed;left:50%;top:22%;transform:translateX(-50%);background:var(--ink);color:var(--ground);padding:12px 20px;font-weight:500;pointer-events:none;display:none;white-space:nowrap;z-index:4}
+#bars{display:inline-flex;gap:2px;height:16px;align-items:flex-end;vertical-align:-2px;margin-right:4px}#bars i{width:3px;background:var(--ink);height:calc(2px + var(--v,0)*14px)}#bars i:nth-child(2){height:calc(2px + var(--v,0)*9px)}#bars i:nth-child(4){height:calc(2px + var(--v,0)*7px)}
+#tap{cursor:pointer;position:fixed;left:50%;top:22%;transform:translateX(-50%);background:var(--ink);color:var(--ground);padding:12px 20px;font-weight:500;display:none;white-space:nowrap;z-index:4}
 #tap.on{display:block}body.white #tap{background:#17100f;color:#fbf6ee}
 .full{position:fixed;inset:0;display:none;padding:6vh max(6vw,22px);z-index:3}
 .full h1,.full h2{font-size:clamp(40px,7vw,84px);font-weight:500;line-height:1;letter-spacing:-.035em;margin:0 0 18px}
@@ -107,7 +108,7 @@ body.white #end{display:flex}#end.show{opacity:1}
 </div>
 
 <div id="cap" aria-live="polite"><span></span></div>
-<div id="corner"><button id="mute">Sound off</button><button id="take">Take control</button></div>
+<div id="corner"><button id="mute"><b id="bars"><i></i><i></i><i></i><i></i></b> <span id="mt">Turn sound on</span></button><button id="take">Take control</button></div>
 <div id="tap">Tap anywhere once for sound</div>
 <section id="intro" class="full">
   <h1>Takeoff</h1>
@@ -290,7 +291,16 @@ function forecast(){const n=spans.length;if(n<2)return null;const m=Math.min(3,n
 function gas(){gen=0;q=-1;u=0;C=[0,0,0];clock=1;spans=[];hold=0;over=0;lost=0;peak=0;R=0;simSince=0;run(G.init,{});stamp++}
 
 /* ---------- sound: one voice per scale, a Shepard ladder tied to the zoom ---------- */
-const sound={ac:null,on:false,
+const sound={ac:null,on:false,touched:false,
+ // Call from a tap, click or key press. Rebuilds audio made before the gesture (it can stay stuck), and
+ // claims the media channel so an iPhone's ring/silent switch doesn't mute it.
+ unlock(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  if(!this.hush){const n=8000,b=new DataView(new ArrayBuffer(44+n)),w=(o,t)=>[...t].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');b.setUint32(4,36+n,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,8000,true);b.setUint32(28,8000,true);b.setUint16(32,1,true);b.setUint16(34,8,true);w(36,'data');b.setUint32(40,n,true);for(let i=0;i<n;i++)b.setUint8(44+i,128);
+   const a=this.hush=document.createElement('audio');a.loop=true;a.setAttribute('playsinline','');a.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+  this.hush.play().catch(()=>{});
+  if(!this.touched){this.touched=true;if(this.ac&&this.ac.state!=='running'){this.ac.close().catch(()=>{});this.ac=null;this.next=0}}
+  this.start()},
+ level(){if(!this.live()||!this.tap)return 0;const d=this.wave||(this.wave=new Uint8Array(2048));this.tap.getByteTimeDomainData(d);let m=0;for(const x of d)m=Math.max(m,Math.abs(x-128));return m/128},
  start(){if(!this.ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const ac=this.ac=new A();
   const out=ac.createDynamicsCompressor();out.threshold.value=-18;out.ratio.value=12;out.attack.value=.002;out.connect(ac.destination);
   this.vol=ac.createGain();this.vol.gain.value=0;this.vol.connect(out);this.tap=ac.createAnalyser();this.tap.fftSize=8192;out.connect(this.tap);this.main=ac.createGain();this.main.connect(this.vol);
@@ -302,8 +312,8 @@ const sound={ac:null,on:false,
   const nb=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   const n=ac.createBufferSource();n.buffer=nb;n.loop=true;this.bp=ac.createBiquadFilter();this.bp.type='bandpass';this.bp.Q.value=.8;this.ng=ac.createGain();this.ng.gain.value=0;n.connect(this.bp);this.bp.connect(this.ng);this.ng.connect(this.main);n.start()}
   this.ac.resume().catch(()=>{});this.set(true)},
- set(b){if(!this.ac&&b)return this.start();this.on=b;$('snd').setAttribute('aria-pressed',b);$('mute').textContent=b?'Sound off':'Sound on';if(!b)window.speechSynthesis?.cancel();if(this.ac){if(b)this.ac.resume().catch(()=>{});this.vol.gain.setTargetAtTime(b?1.5:0,this.ac.currentTime,.12)}},
- tick(){if(!this.ac||!this.on)return;const t=this.ac.currentTime,s=Math.min(.06,.3/clock)+.01;
+ set(b){if(!this.ac&&b)return this.start();this.on=b;$('snd').setAttribute('aria-pressed',b);if(!b)window.speechSynthesis?.cancel();if(this.ac){if(b)this.ac.resume().catch(()=>{});this.vol.gain.setTargetAtTime(b?1.5:0,this.ac.currentTime,.12)}},
+ tick(){if(!this.live())return;const t=this.ac.currentTime,s=Math.min(.06,.3/clock)+.01;
   for(let i=0;i<10;i++){const v=this.v[i],j=(((i+gen)%10)+10)%10;/* absolute level → place on the ladder */
    const p=j-u,r=j<L?rk[L-j]:0,env=j<L?Math.exp(-(((p-1.9)/1.6)**2)):0,f=82.4*Math.pow(2,clamp(p,-3,7));
    v.g.gain.setTargetAtTime(env*(.05+.2*r*r)*(j<P.dep?1:.35),t,s*2);
@@ -315,16 +325,16 @@ const sound={ac:null,on:false,
    if(k%8===0)this.pluck(82.4*Math.pow(2,b/12)*(o>.3?1:2),this.next,.2,3);this.next+=step}
   this.lp.frequency.setTargetAtTime(900+4200*R*R+400*Math.log2(clock+1),t,.15);
   this.bp.frequency.setTargetAtTime(180+900*P.kap+(pens?1400:0),t,.2);this.ng.gain.setTargetAtTime(.07*(1-R)+(pens?.05:0),t,.15)},
- lock(g){if(!this.ac||!this.on)return;const ac=this.ac,t=ac.currentTime,k=ac.createOscillator(),e=ac.createGain(),d=clamp(1.4/clock,.06,1.4);
+ lock(g){if(!this.live())return;const ac=this.ac,t=ac.currentTime,k=ac.createOscillator(),e=ac.createGain(),d=clamp(1.4/clock,.06,1.4);
   k.type='triangle';k.frequency.setValueAtTime(220,t);k.frequency.exponentialRampToValueAtTime(55,t+d*.4);e.gain.setValueAtTime(.3,t);e.gain.exponentialRampToValueAtTime(.001,t+d);k.connect(e);e.connect(this.hit);k.start(t);k.stop(t+d);
   [2,3].forEach(o=>{const b=ac.createOscillator(),h=ac.createGain();b.frequency.value=164.8*o*[1,1.25,1.5,1.875][g%4];h.gain.setValueAtTime(.09,t);h.gain.exponentialRampToValueAtTime(.0005,t+d*2.2);b.connect(h);h.connect(this.hit);b.start(t);b.stop(t+d*2.2)})},
  pluck(f,t,g,d){const ac=this.ac;[[1,1],[2,.35],[3.01,.12]].forEach(([m,a])=>{const o=ac.createOscillator(),e=ac.createGain();o.frequency.value=f*m;e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(g*a,t+.008);e.gain.exponentialRampToValueAtTime(.0003,t+d/m);o.connect(e);e.connect(this.hit);o.start(t);o.stop(t+d/m+.02)})},
  live(){return !!this.ac&&this.on&&this.ac.state==='running'},
  say(x){const v=window.speechSynthesis;if(!v||!this.live())return;try{v.cancel();const w=new SpeechSynthesisUtterance(x);w.lang='en-US';w.rate=.9;w.pitch=.9;const n=v.getVoices().filter(q=>/^en/i.test(q.lang));w.voice=n.find(q=>/natural|google|samantha|aria|jenny/i.test(q.name))||n[0]||null;
   const vol=g=>this.on&&this.vol.gain.setTargetAtTime(g,this.ac.currentTime,.2);w.onstart=()=>vol(.65);w.onend=w.onerror=()=>vol(1.5);v.speak(w)}catch(e){}},
- fall(){if(!this.ac||!this.on)return;const ac=this.ac,t=ac.currentTime,k=ac.createOscillator(),e=ac.createGain();k.frequency.setValueAtTime(220,t);k.frequency.exponentialRampToValueAtTime(28,t+2.4);e.gain.setValueAtTime(.3,t);e.gain.exponentialRampToValueAtTime(.001,t+2.6);k.connect(e);e.connect(this.hit);k.start(t);k.stop(t+2.6)},
+ fall(){if(!this.live())return;const ac=this.ac,t=ac.currentTime,k=ac.createOscillator(),e=ac.createGain();k.frequency.setValueAtTime(220,t);k.frequency.exponentialRampToValueAtTime(28,t+2.4);e.gain.setValueAtTime(.3,t);e.gain.exponentialRampToValueAtTime(.001,t+2.6);k.connect(e);e.connect(this.hit);k.start(t);k.stop(t+2.6)},
  cut(){if(this.ac)this.main.gain.setTargetAtTime(0,this.ac.currentTime,.02)},
- ping(){if(!this.ac||!this.on)return;const ac=this.ac,t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.value=329.6;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.6);g.gain.exponentialRampToValueAtTime(.0005,t+7);o.connect(g);g.connect(this.vol);o.start(t);o.stop(t+7)},
+ ping(){if(!this.live())return;const ac=this.ac,t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.value=329.6;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.6);g.gain.exponentialRampToValueAtTime(.0005,t+7);o.connect(g);g.connect(this.vol);o.start(t);o.stop(t+7)},
  back(){if(this.ac)this.main.gain.setTargetAtTime(1,this.ac.currentTime,.8)}};
 
 /* ---------- theory: self-consistent locked state for the very frequencies in use ---------- */
@@ -391,7 +401,7 @@ for(const b of document.querySelectorAll('[data-t]'))b.onclick=()=>setTool(b.dat
  cv.addEventListener('pointermove',e=>{at(e);if(!down||tool!=='look')return;vy=(e.clientX-px)*.005;vp=(e.clientY-py)*.005;yaw+=vy;pit=clamp(pit+vp,-1.4,1.4);px=e.clientX;py=e.clientY});
  for(const n of['pointerup','pointercancel'])cv.addEventListener(n,e=>{down=0;pens=0;if(e.pointerType!=='mouse')ring.className=''});cv.addEventListener('pointerleave',()=>ring.className='')}
 function reset(){P.kap=.5;labels();trail=[];gas();lastAt=tNow}
-$('res').onclick=reset;$('snd').onclick=()=>sound.set(!sound.on);
+$('res').onclick=reset;$('snd').onclick=()=>sound.live()?sound.set(false):sound.unlock();
 const about=b=>{$('about').classList.toggle('show',b);if(b){$('about').scrollTop=0;$('about').focus({preventScroll:true})}else $('abt').focus()};$('abt').onclick=()=>about(true);$('cls').onclick=()=>about(false);
 let film=false,ft0=0,beat=-1,beatAt=-9,noSound=false;
 const BEATS=[
@@ -402,21 +412,22 @@ const BEATS=[
  [()=>gen>=3,'It happens again. Each time, a little faster.'],
  [()=>{const f=forecast();return gen>=5&&f&&f.left<9},'Soon, too fast to follow.']];
 function caption(x){$('cap').className='';setTimeout(()=>{$('cap').firstElementChild.textContent=x;$('cap').className='on'},350);sound.say(x)}
-function direct(){if(!film)return;$('tap').className=!noSound&&!sound.live()&&!body.classList.contains('intro')?'on':'';
+function direct(){if(cnt%6===0){const on=sound.live(),v=Math.min(1,sound.level()*2.5);$('mt').textContent=on?'Sound is playing':'Turn sound on';$('bars').style.setProperty('--v',v.toFixed(2));$('bars').style.opacity=on?1:.3}
+ if(!film)return;$('tap').className=!noSound&&!sound.live()&&!body.classList.contains('intro')?'on':'';
  if(mode==='white'&&mt>13)return rebirth();if(mode!=='run')return;
  const t=tNow-ft0,k=clamp((t-8)/9,0,1);P.kap=.5+.85*k*k*(3-2*k);
  if(tNow-beatAt>6.2){let b=beat;for(let i=beat+1;i<BEATS.length;i++)if(BEATS[i][0]())b=i;if(b>beat){beat=b;beatAt=tNow;caption(BEATS[b][1])}else if(tNow-beatAt>8)$('cap').className=''}}
 function setFilm(b){film=b;body.classList.toggle('film',b);$('tap').className='';if(b){setTool('look');Object.assign(P,{alp:3,dep:L,lam:1.25});ft0=tNow;beat=-1;beatAt=-9;reset()}else{window.speechSynthesis?.cancel();labels()}}
-function begin(watch,snd){if(snd)sound.start();else if(watch)try{sound.start()}catch(e){}body.classList.remove('intro');mode='run';sayAt=-9;setFilm(watch)}
+function begin(watch,snd){if(snd)sound.unlock();else if(watch)try{sound.start()}catch(e){}body.classList.remove('intro');mode='run';sayAt=-9;setFilm(watch)}
 $('b1').onclick=()=>begin(true,true);$('b0').onclick=()=>begin(false,true);$('take').onclick=()=>setFilm(false);$('wat').onclick=()=>setFilm(true);
-$('mute').onclick=()=>{noSound=sound.live();sound.set(!noSound)};
+$('mute').onclick=()=>{noSound=sound.live();noSound?(sound.set(false),sound.hush?.pause()):sound.unlock()};
 // No click needed to watch. Browsers do keep sound off until one tap or key press, so the first one anywhere turns it on.
 setTimeout(()=>{if(mode==='gas')begin(true,false)},6000);
-for(const n of['pointerup','keydown'])addEventListener(n,e=>{if(film&&!noSound&&!sound.live()&&!e.target.closest?.('button'))sound.start()});
+for(const n of['touchend','click','keydown'])addEventListener(n,e=>{if(film&&!noSound&&!sound.live()&&e.key!=='m'&&!e.target.closest?.('button'))sound.unlock()},true);
 $('again').onclick=rebirth;function rebirth(){if(mode!=='white')return;mode='birth';mt=0;$('end').classList.remove('show');P.kap=.5;labels();trail=[];gas();sound.back();ft0=tNow+3;beat=-1;beatAt=film?tNow-2:-9;$('cap').className='';if(film)sound.say('And that dot is one among many.')}
 addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key.toLowerCase();if(k==='escape'){if($('about').classList.contains('show'))about(false);body.classList.remove('bare');return}
  if(mode==='gas'||$('about').classList.contains('show'))return;
- if(k==='1')setTool('look');if(k==='2')setTool('seed');if(k==='3')setTool('shock');if(k==='m')sound.set(!sound.on);if(k==='w')setFilm(!film);if(k==='h')body.classList.toggle('bare');if(k==='r'&&mode==='run')reset();if(k==='?')about(true)});
+ if(k==='1')setTool('look');if(k==='2')setTool('seed');if(k==='3')setTool('shock');if(k==='m'){noSound=sound.live();noSound?sound.set(false):sound.unlock()}if(k==='w')setFilm(!film);if(k==='h')body.classList.toggle('bare');if(k==='r'&&mode==='run')reset();if(k==='?')about(true)});
 
 /* ---------- frame ---------- */
 function size(){const dpr=Math.min(devicePixelRatio||1,2),w=innerWidth,h=innerHeight;let s=dpr*scale;s=Math.min(s,Math.sqrt(3.2e6/(w*h)));const a=Math.max(2,Math.round(w*s)),b=Math.max(2,Math.round(h*s));
