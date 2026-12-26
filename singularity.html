@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Takeoff</title>
+<meta name="claude:search" content="An interactive WebGL and sound piece about the singularity. A quarter of a million coupled oscillators condense from gas into a recursive tetrahedral fractal when you raise their coupling past a critical point, then each finished whole becomes one part of the next, faster and faster, until a measured finite-time horizon. Dark full-screen scene with a draggable phase diagram. Also: Kuramoto model, emergence simulation, intelligence explosion toy.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f3e9dc;--dim:#b3a69c;--line:#f3e9dc33;--hot:#ff6a3d;--ground:#0c0709}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--ground);color:var(--ink);font:15px/1.4 Geist,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+#gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}
+#gl[data-tool=seed],#gl[data-tool=shock]{cursor:none}
+#ring{position:fixed;left:0;top:0;border:1.5px solid var(--ink);border-radius:50%;pointer-events:none;opacity:0;transition:opacity .2s}
+#ring.on{opacity:.75}#ring.shock{border-style:dashed;border-color:var(--hot)}
+.ui{transition:opacity .6s}
+body.bare .ui,body.white .ui,body.intro .ui{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .6s,visibility 0s .6s}
+#top{position:fixed;inset:0 0 auto;padding:18px 22px 0;pointer-events:none}
+#top canvas{display:block;width:100%;height:30px}
+#head{display:flex;justify-content:space-between;gap:20px;align-items:baseline;margin-top:8px}
+#gen{font-size:clamp(26px,4vw,42px);font-weight:500;line-height:1.05;margin:0;letter-spacing:-.02em}
+#eta{text-align:right;color:var(--dim)}
+#say{margin:8px 0 0;max-width:34em;font-size:16px;text-wrap:pretty}
+#ladder{position:fixed;right:22px;top:50%;transform:translateY(-78%);width:74px;pointer-events:none;font-size:13px;color:var(--dim);text-align:right}
+#ladder i{display:block;height:5px;margin:7px 0;background:var(--line);position:relative}
+#ladder i::after{content:"";position:absolute;right:0;top:0;bottom:0;width:100%;background:var(--ink);transform:scaleX(var(--r,0));transform-origin:right}
+#ladder i.off{opacity:.28}
+#dock{position:fixed;inset:auto 0 0;padding:44px 22px 18px;display:grid;grid-template-columns:minmax(0,380px) minmax(0,560px);justify-content:space-between;align-items:end;gap:20px 36px;background:linear-gradient(#0c070900,#0c0709d9 38%);pointer-events:none}
+#dock>*{pointer-events:auto}
+#dia{position:relative;height:210px}
+#dia canvas{width:100%;height:100%;display:block;touch-action:none;cursor:ew-resize}
+#dia input{position:absolute;inset:auto 0 0;opacity:0;pointer-events:none;width:100%}
+#dia:focus-within{outline:2px solid var(--hot);outline-offset:4px}
+#knobs{display:grid;gap:10px}
+.k{display:grid;grid-template-columns:8.2em minmax(0,1fr) 3em;align-items:center;column-gap:14px}
+.k output{text-align:right}
+.k small{grid-column:2/4;font-size:13px;color:var(--dim);line-height:1.35;min-height:1.35em}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:28px;margin:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,var(--ink) var(--p,50%),var(--line) 0)}
+input[type=range]::-moz-range-track{height:2px;background:linear-gradient(90deg,var(--ink) var(--p,50%),var(--line) 0)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-8px;border-radius:50%;background:var(--ink);border:0}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--ink);border:0}
+:focus-visible{outline:2px solid var(--hot);outline-offset:3px}
+#why{display:none;margin:0;font-size:13px;line-height:1.35;color:var(--dim);min-height:2.7em}
+#acts{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between;margin-top:2px}
+#acts div{display:flex;gap:2px}
+#acts button,.go{background:none;border:0;padding:0 12px;height:44px;cursor:pointer;color:var(--dim)}
+#acts button:hover{color:var(--ink)}
+#acts button[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 -2px var(--ink)}
+.full{position:fixed;inset:0;display:none;padding:6vh max(6vw,22px);z-index:3}
+.full h1,.full h2{font-size:clamp(40px,7vw,84px);font-weight:500;line-height:1;letter-spacing:-.035em;margin:0 0 18px}
+.full p{font-size:17px;max-width:33em;margin:0 0 14px;text-wrap:pretty}
+.go{background:var(--ink)!important;color:var(--ground)!important;padding:0 22px;font-weight:500;height:48px}
+.go.alt{background:none!important;color:var(--ink)!important}
+body.intro #intro{display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;background:linear-gradient(#0c070900 30%,#0c0709c9)}
+#end{color:#17100f;flex-direction:column;justify-content:flex-end;align-items:flex-start;opacity:0;transition:opacity 1.6s}
+body.white #end{display:flex}#end.show{opacity:1}
+#end .go{background:#17100f!important;color:#fbf6ee!important;margin-top:8px}
+#about{outline:0;background:#0c0709fa;overflow:auto}#about.show{display:block}
+#about h2{font-size:clamp(30px,4vw,46px)}#about h3{font-size:17px;font-weight:600;margin:22px 0 4px}#about p{font-size:16px;max-width:42em}
+#fail{display:none;place-content:center;background:var(--ground)}
+@media(max-width:860px){#dock{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px 20px}.k{grid-template-columns:7.4em minmax(0,1fr) 2.6em;column-gap:10px}}
+@media(max-width:620px){#top,#dock{padding-inline:16px}#dock{grid-template-columns:minmax(0,1fr);gap:8px;padding-bottom:6px}#dia{height:128px}#knobs{gap:0}.k small{display:none}.k{height:34px}#ladder{right:16px;width:46px;top:42%}#acts button{padding:0 9px}#eta{font-size:14px}#say{font-size:15px;padding-right:54px}#acts{gap:0}}
+@media(max-width:1000px),(max-height:740px){.k small{display:none}#why{display:block}#knobs{gap:2px}#acts{gap:0}#acts button{padding:0 8px}#ladder{top:40%}}
+@media(max-height:740px) and (min-width:621px){#dia{height:176px}}
+@media(max-width:620px){#why{min-height:2.7em}#acts button{padding:0 7px;font-size:14px}}
+@media(max-height:500px){#say,#ladder{display:none}#dia{height:130px}#why{display:none}}
+</style>
+</head>
+<body class="intro">
+<canvas id="gl" data-tool="look" aria-label="Three-dimensional field of oscillators"></canvas>
+<div id="ring"></div>
+
+<div id="top" class="ui">
+  <canvas id="strip" aria-hidden="true"></canvas>
+  <div id="head"><h1 id="gen">Generation 0</h1><div id="eta"></div></div>
+  <p id="say" aria-live="polite"></p>
+</div>
+<div id="ladder" class="ui" aria-hidden="true"></div>
+
+<div id="dock" class="ui">
+  <div id="dia"><canvas id="phase"></canvas><input id="kap" type="range" min="0" max="2" step="0.01" value="0.5" aria-label="Coupling, in units of the critical value"></div>
+  <div id="knobs">
+    <div class="k"><label for="alp">Self-reference</label><input id="alp" type="range" min="0" max="6" step="0.1" value="3"><output id="alpO"></output><small id="alpS"></small></div>
+    <div class="k"><label for="dep">Depth</label><input id="dep" type="range" min="1" max="9" step="1" value="9"><output id="depO"></output><small id="depS"></small></div>
+    <div class="k"><label for="lam">Compounding</label><input id="lam" type="range" min="1" max="2" step="0.01" value="1.25"><output id="lamO"></output><small id="lamS"></small></div>
+    <p id="why"></p>
+    <div id="acts">
+      <div role="group" aria-label="What your pointer does">
+        <button data-t="look" aria-pressed="true" title="Drag to turn the view (1)">Look</button>
+        <button data-t="seed" aria-pressed="false" title="Hold to align the phases you touch (2)">Seed order</button>
+        <button data-t="shock" aria-pressed="false" title="Hold to scramble the phases you touch (3)">Shock</button>
+      </div>
+      <div><button id="snd" aria-pressed="false" title="Sound (M)">Sound</button><button id="res" title="Return to gas (R)">Reset</button><button id="abt" title="How it works (?)">How it works</button></div>
+    </div>
+  </div>
+</div>
+
+<section id="intro" class="full">
+  <h1>Takeoff</h1>
+  <p><span id="cnt">262,144</span> oscillators, each keeping its own time. Raise how strongly they hear each other and, at one exact value, they stop being a crowd.</p>
+  <p>What they become is then used as a single part of something larger. That takes less time. Then again.</p>
+  <div><button class="go" id="b1">Begin with sound</button> <button class="go alt" id="b0">Begin silent</button></div>
+</section>
+
+<section id="end" class="full" aria-live="polite">
+  <h2>Horizon</h2>
+  <p id="e1"></p>
+  <p>Nothing broke in there. Each generation did what the last one did. You just can’t watch it from here any more.</p>
+  <p>Everything you grew is now that one dot.</p>
+  <button class="go" id="again">Let it be one among many</button>
+</section>
+
+<section id="about" class="full" tabindex="-1" role="dialog" aria-label="How it works">
+  <h2>Nothing here is scripted</h2>
+  <p>Every point is an oscillator with its own natural speed. Each one is pulled toward the average phase of the groups it belongs to: its four, its sixteen, and so on up to the whole. This is the Kuramoto model of synchronization, arranged as a hierarchy.</p>
+  <h3>The shape is the state</h3>
+  <p>A point’s position is its address in that hierarchy. At each scale, the group’s average phase sets a rotation and its agreement sets how tightly it holds. Disagreement is gas. Agreement at every scale is a fractal tetrahedron. No model of a tetrahedron is stored to morph into.</p>
+  <h3>Phase transition</h3>
+  <p>The diagram plots order against coupling. The curve is solved from theory; the trace is measured from the points. Raise self-reference and the curve folds over: order arrives suddenly, and survives after you lower the coupling that caused it. The dashed branch is the tipping point. Inside the fold, <em>Seed order</em> can push the system over it by hand.</p>
+  <h3>Recursion</h3>
+  <p>When the whole locks, it becomes one quarter of a new whole, and the other three quarters arrive as fresh gas. It must recruit them. The view pulls back by exactly two because the shape is self-similar.</p>
+  <h3>Horizon</h3>
+  <p>Compounding multiplies the clock at each generation. Above 1.00, infinitely many generations fit in finite time. The horizon on the timeline is extrapolated from the measured durations, so your interference moves it. It is reached when a generation gets too short to show, or needs more steps than your device can compute between two frames. Only the first ignition is sped up: order growing out of pure noise is slow near the threshold, so that wait runs as a time-lapse.</p>
+  <h3>Sound</h3>
+  <p>One voice per scale. Disagreement detunes it, locking brings it into tune. Each generation moves every voice up an octave as a new low one enters, so the pitch climbs forever without leaving the range.</p>
+  <p>It’s a picture of runaway self-improvement, not a forecast of one. Keys: 1 2 3 pointer, M sound, R reset, H hide controls, Esc close.</p>
+  <button class="go" id="cls">Back</button>
+</section>
+<section id="fail" class="full"><p>This piece needs WebGL 2 with floating-point render targets, which this browser or device doesn’t offer. A current desktop browser with hardware acceleration on should work.</p></section>
+
+<script>
+{
+const $=i=>document.getElementById(i), TAU=Math.PI*2, clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const body=document.body, cv=$('gl');
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+const ok=gl&&gl.getExtension('EXT_color_buffer_float');
+if(!ok){body.className='';$('fail').style.display='grid';throw new Error('WebGL2 float targets unavailable')}
+
+/* ---------- model constants ----------
+   dθ/dt = Δ·c + Σ_k K·w_k·(1+α|z_k|²)·|z_k|·sin(arg z_k − θ),   z_k = mean of e^{iθ} over the point's 2^k×2^k block
+   c is Cauchy, cut at the outer 6%. Coupling is shown in units of the critical value, so 1.00 is the threshold. */
+const DELTA=.5, CUT=.94, KC=CUT, RATE=.72, DT=.14, MAXSTEP=12, LOCK=.72, HOLD=1.1;
+const P={kap:.5,alp:3,dep:9,lam:1.25};
+
+/* ---------- shaders ---------- */
+const COMMON=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;
+uniform sampler2D Z;uniform int L,uAx,uQ;uniform float uSpin,uT;uniform mat3 uRot;uniform vec3 uC;uniform vec4 uView;/*zoom,dist,aspect,yshift*/
+const float TAU=6.2831853;
+uint h1(uvec3 v){v=v*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;return v.z^(v.x>>3u);}
+float rnd(ivec2 p,int s){return float(h1(uvec3(p,s))>>8u)/16777216.;}
+vec3 hdir(ivec2 p,int s){float a=rnd(p,s)*TAU+uT*(.12+.25*rnd(p,s+7)),z=rnd(p,s+31)*2.-1.;return vec3(cos(a),0,sin(a))*sqrt(1.-z*z)+vec3(0,z,0);}
+vec3 V4(int d){return .5774*(d==0?vec3(1,1,1):d==1?vec3(-1,-1,1):d==2?vec3(-1,1,-1):vec3(1,-1,-1));}
+vec3 turn(int a,float f,vec3 v){float c=cos(f),s=sin(f);
+ return a==0?vec3(c*v.x+s*v.z,v.y,c*v.z-s*v.x):a==1?vec3(v.x,c*v.y-s*v.z,s*v.y+c*v.z):vec3(c*v.x-s*v.y,s*v.x+c*v.y,v.z);}
+// Position from state: one quadtree digit per scale, turned by that block's mean phase, loosened by its incoherence.
+vec3 place(ivec2 p,float th,out float ord){
+ vec3 P=vec3(0);float s=.5;ord=0.;
+ for(int j=0;j<L;j++){int k=L-1-j;ivec2 b=p>>k;vec2 z=texelFetch(Z,b>>1,k+1).xy;float r=length(z);
+  int d=(b.x&1)+2*(b.y&1);float g=1.-smoothstep(.12,.78,r);if(j==0&&d==uQ)g=0.;
+  P+=s*(turn((j+uAx)%3,(r>1e-5?atan(z.y,z.x):0.)+uSpin,V4(d))+hdir(b,k*3+5)*g*1.25);s*=.5;ord+=(1.-g);}
+ ord/=float(L);
+ vec2 z=texelFetch(Z,p>>3,3).xy;float off=.5-.5*dot(z,vec2(cos(th),sin(th)))/max(length(z),1e-4);
+ return P+hdir(p,91)*off*off*.42*rnd(p,17);}
+vec3 toView(vec3 p){vec3 q=uRot*((p-uC)*uView.x);q.z=uView.y-q.z;return q;}
+vec2 toClip(vec3 q){return vec2(q.x/uView.z,q.y)*1.9/q.z+vec2(0,uView.w);}
+`;
+const QUAD=`#version 300 es
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
+const HEAD2=`layout(location=0)out vec4 oS;layout(location=1)out vec4 oZ;uniform sampler2D S;uniform int uSeed;
+float cau(float u){return tan(3.14159265*(u-.5)*${CUT});}
+void emit(vec4 s){s.x-=TAU*round(s.x/TAU);oS=s;oZ=vec4(cos(s.x),sin(s.x),0,1);}
+`;
+const F_INIT=COMMON+HEAD2+`void main(){ivec2 p=ivec2(gl_FragCoord.xy);emit(vec4(rnd(p,uSeed)*TAU,cau(rnd(p,uSeed+1)),0.,0.));}`;
+const F_STEP=COMMON+HEAD2+`uniform float dt,K,al;uniform int dep;uniform vec4 uPen;/*x,y,radius,mode*/
+void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 s=texelFetch(S,p,0);vec2 H=vec2(0);
+ for(int k=L;k>L-dep&&k>0;k--){vec2 z=texelFetch(Z,p>>k,k).xy;float w=dep==1?1.:k==L?.5:.5/float(dep-1);H+=K*w*(1.+al*dot(z,z))*z;}
+ float th=s.x+${DELTA}*s.y*dt,A=length(H);
+ if(A>1e-6){float psi=atan(H.y,H.x),d=th-psi;d-=TAU*round(d/TAU);d=clamp(d,-3.1415,3.1415);th=psi+2.*atan(tan(d*.5)*exp(-A*dt));} // exact relaxation, stable for any dt
+ s.z=min(s.z+dt,9.);s.w*=exp(-dt*.9);
+ if(uPen.w!=0.){float o;vec3 q=toView(place(p,s.x,o));vec2 e=toClip(q)-uPen.xy;e.x*=uView.z;
+  if(q.z>.05&&length(e)<uPen.z){s.w=1.;if(uPen.w<0.)th=rnd(p,uSeed)*TAU;else{vec2 t=texelFetch(Z,ivec2(0),L).xy;float a=length(t)>.15?atan(t.y,t.x):0.;float d=th-a;d-=TAU*round(d/TAU);th=a+d*.55;}}}
+ emit(vec4(th,s.yzw));}`;
+// One finished lattice becomes one quadrant of the next; three quadrants arrive as gas.
+const F_PROMO=COMMON+HEAD2+`void main(){ivec2 p=ivec2(gl_FragCoord.xy);int h=1<<(L-1);ivec2 q=p/h;
+ if(q.x+2*q.y==uQ){ivec2 c=(p-q*h)*2+ivec2(rnd(p,uSeed)*2.,rnd(p,uSeed+1)*2.);emit(texelFetch(S,c,0));}
+ else emit(vec4(rnd(p,uSeed+2)*TAU,cau(rnd(p,uSeed+3)),0.,0.));}`;
+// Column k: mean |z_k|. Column 0: the nucleus' own coherence. Last column also carries the global vector.
+const F_STAT=COMMON+`out vec4 o;void main(){int k=int(gl_FragCoord.x);vec2 t=texelFetch(Z,ivec2(0),L).xy;
+ if(k==0){o=vec4(uQ<0?0.:length(texelFetch(Z,ivec2(uQ&1,uQ>>1),L-1).xy),t,0);return;}if(k>L){o=vec4(0);return;}
+ int n=1<<(L-k),m=min(n,16),e=n/m;float a=0.;for(int y=0;y<m;y++)for(int x=0;x<m;x++)a+=length(texelFetch(Z,ivec2(x,y)*e+(e>>1),k).xy);
+ o=vec4(a/float(m*m),t,0);}`;
+const V_PT=COMMON+`uniform sampler2D S;uniform float uPx,uGain,uSize,uFlow;out vec3 c;out float sh;
+vec3 pal(float a){a=fract(a/TAU)*4.;vec3 A=vec3(.05,.13,.62),B=vec3(1.,.21,.055),C=vec3(1.,.80,.52),D=vec3(.03,.44,.47);
+ float f=smoothstep(0.,1.,fract(a));return a<1.?mix(A,B,f):a<2.?mix(B,C,f):a<3.?mix(C,D,f):mix(D,A,f);}
+void main(){ivec2 p=ivec2(gl_VertexID&((1<<L)-1),gl_VertexID>>L);vec4 s=texelFetch(S,p,0);float o;vec3 w=place(p,s.x,o);vec3 q=toView(w);
+ gl_Position=vec4(toClip(q),0,1);if(q.z<.12){gl_Position=vec4(9,9,9,1);gl_PointSize=1.;return;}
+ float px=uSize*uPx*uView.x/q.z*mix(1.5,.95,o);float P=clamp(px,1.3,22.);gl_PointSize=P;
+ float e=uGain*mix(.62,1.25,o*o)*smoothstep(0.,1.4,s.z)*smoothstep(.12,.7,q.z)*clamp(2.6/q.z,.25,1.7);
+ e*=min(1.,px*px/(P*P))*mix(1.,.35,smoothstep(3.,22.,P));
+ vec3 base=pal(s.x+uSpin+length(w)*uFlow);
+ c=mix(base*vec3(.8,.55,.6),base*1.15,o)*e+s.w*vec3(1.,.55,.3)*e*1.6;sh=P;}`;
+const F_PT=`#version 300 es
+precision highp float;in vec3 c;in float sh;out vec4 o;void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);if(r>1.)discard;o=vec4(c*(sh<2.?1.:(1.-r)*(1.-r)*2.),1);}`;
+const F_ACC=`#version 300 es
+precision highp float;uniform sampler2D A,B;uniform vec2 R;uniform float g,z,ys;out vec4 o;
+void main(){vec2 u=gl_FragCoord.xy/R,c=vec2(.5,.5+ys*.5);vec2 v=c+(u-c)*z,e=smoothstep(vec2(0),vec2(.02),min(v,1.-v));vec3 p=texture(B,v).rgb*e.x*e.y;o=vec4(min(texture(A,u).rgb*pow(1.-g,.72)+p*g,vec3(60.)),1);}`;
+const F_OUT=`#version 300 es
+precision highp float;uniform sampler2D A;uniform vec2 R;uniform float W,dot_,ys,T,ord;out vec4 o;
+vec3 tent(vec2 u,float l){vec2 e=exp2(l)/R*.75;vec3 s=vec3(0);for(int y=-1;y<2;y++)for(int x=-1;x<2;x++)s+=textureLod(A,u+vec2(x,y)*e,l).rgb*float((2-abs(x))*(2-abs(y)));return s/16.;}
+void main(){vec2 u=gl_FragCoord.xy/R,d=u-vec2(.5,.5+ys*.5);d.x*=R.x/R.y;
+ vec3 c=textureLod(A,u,0.).rgb+.16*tent(u,2.)+.13*tent(u,3.5)+.08*tent(u,5.)+.05*tent(u,6.3);
+ c+=mix(vec3(.0060,.0030,.0042),vec3(.013,.0055,.0065),exp(-dot(d,d)*3.));
+ c=1.-exp(-c*1.35);float l=dot(c,vec3(.3,.6,.1));c=max(mix(c,vec3(l),-.3),0.);c=pow(max(c,0.),vec3(1./2.2));
+ float rr=length(d);float ink=(1.-smoothstep(dot_-1.5/R.y,dot_+1.5/R.y,rr))*step(1e-4,dot_);
+ c=mix(c,mix(vec3(.984,.965,.933),vec3(.09,.063,.059),ink),W);
+ c+=(fract(sin(dot(gl_FragCoord.xy+fract(T)*91.,vec2(12.9898,78.233)))*43758.5453)-.5)/200.;o=vec4(c,1);}`;
+
+function prog(v,f){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);
+  if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(h));gl.attachShader(p,h)}
+ gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+ const u={};for(let i=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i--;){const a=gl.getActiveUniform(p,i);u[a.name]=[gl.getUniformLocation(p,a.name),a.type]}
+ return{p,u}}
+function use(g,o){gl.useProgram(g.p);for(const k in o){const e=g.u[k];if(!e)continue;const[l,t]=e,v=o[k];
+ t===gl.FLOAT?gl.uniform1f(l,v):t===gl.FLOAT_VEC2?gl.uniform2fv(l,v):t===gl.FLOAT_VEC3?gl.uniform3fv(l,v):t===gl.FLOAT_VEC4?gl.uniform4fv(l,v):t===gl.FLOAT_MAT3?gl.uniformMatrix3fv(l,false,v):gl.uniform1i(l,v)}}
+const bind=(i,t)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t)};
+const G={init:prog(QUAD,F_INIT),step:prog(QUAD,F_STEP),promo:prog(QUAD,F_PROMO),stat:prog(QUAD,F_STAT),pt:prog(V_PT,F_PT),acc:prog(QUAD,F_ACC),out:prog(QUAD,F_OUT)};
+gl.bindVertexArray(gl.createVertexArray());
+function tex(w,h,f,lev,min,mag){const t=gl.createTexture();bind(0,t);gl.texStorage2D(gl.TEXTURE_2D,lev,f,w,h);
+ const s=(a,b)=>gl.texParameteri(gl.TEXTURE_2D,a,b);s(gl.TEXTURE_MIN_FILTER,min);s(gl.TEXTURE_MAG_FILTER,mag);s(gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);s(gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t}
+function fbo(...ts){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);ts.forEach((t,i)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t,0));
+ gl.drawBuffers(ts.map((_,i)=>gl.COLOR_ATTACHMENT0+i));return f}
+
+let L,N,sim=[],cur=0;
+const statT=tex(10,1,gl.RGBA32F,1,gl.NEAREST,gl.NEAREST),statF=fbo(statT);
+function lattice(l){sim.forEach(s=>{gl.deleteTexture(s.S);gl.deleteTexture(s.Z);gl.deleteFramebuffer(s.f)});L=l;N=1<<l;cur=0;
+ sim=[0,1].map(()=>{const S=tex(N,N,gl.RGBA32F,1,gl.NEAREST,gl.NEAREST),Z=tex(N,N,gl.RG16F,L+1,gl.NEAREST_MIPMAP_NEAREST,gl.NEAREST);return{S,Z,f:fbo(S,Z)}});
+ $('cnt').textContent=(N*N).toLocaleString('en');$('dep').max=L;P.dep=Math.min(P.dep,L);
+ $('ladder').innerHTML='whole'+Array.from({length:L},()=>'<i></i>').join('')+'fours';rungs=[...$('ladder').querySelectorAll('i')]}
+let rungs=[];
+
+/* ---------- state ---------- */
+let gen=0,q=-1,spin=0,T=0,u=0,C=[0,0,0],Cd=[0,0,0],u0=1,R=0,ang=0,rk=new Float32Array(10),nuc=0,hold=0,simSince=0,stamp=0;
+let clock=1,mode='gas',mt=0,W=0,dotR=0,shrink=1,began=0,lastAt=0,spans=[],over=0,lost=0,peak=0,tNow=0;
+let yaw=.6,pit=.35,vy=0,vp=0,tool='look',pen=null,pens=0;
+const seed=()=>(Math.random()*1e9)|0;
+const VERT=[[1,1,1],[-1,-1,1],[-1,1,-1],[1,-1,-1]].map(v=>v.map(x=>x*.5774));
+const turn=(a,f,v)=>{const c=Math.cos(f),s=Math.sin(f),[x,y,z]=v;return a==0?[c*x+s*z,y,c*z-s*x]:a==1?[x,c*y-s*z,s*y+c*z]:[c*x-s*y,s*x+c*y,z]};
+const axis=()=>(((-gen)%3)+3)%3;
+function rot(){const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.cos(pit),d=Math.sin(pit);return[a,b*d,-b*c, 0,c,d, b,-a*d,a*c]}
+let W_=1,H_=1,scale=1,ysh=0,hdr=null;
+const uni=()=>({Z:0,S:1,L,uAx:axis(),uQ:q,uSpin:spin,uT:T,uRot:rot(),uC:C,uView:[Math.pow(2,u)*shrink,W_/H_<.8?3.5:2.75,W_/H_,ysh]});
+function run(g,extra){const s=sim[cur],d=sim[1-cur];gl.bindFramebuffer(gl.FRAMEBUFFER,d.f);gl.viewport(0,0,N,N);bind(0,s.Z);bind(1,s.S);use(g,{...uni(),uSeed:seed(),...extra});gl.drawArrays(gl.TRIANGLES,0,3);
+ bind(0,d.Z);gl.generateMipmap(gl.TEXTURE_2D);cur=1-cur}
+
+/* ---------- measurement: asynchronous, so the GPU never waits ---------- */
+let pbos=[];
+function measure(dtSim){const f=pbos.find(p=>!p.s)||(pbos.length<4&&(pbos.push({b:gl.createBuffer(),s:null}),pbos[pbos.length-1]));owed+=dtSim;if(!f)return;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,statF);gl.viewport(0,0,10,1);bind(0,sim[cur].Z);use(G.stat,uni());gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.bindBuffer(gl.PIXEL_PACK_BUFFER,f.b);gl.bufferData(gl.PIXEL_PACK_BUFFER,160,gl.STREAM_READ);gl.readPixels(0,0,10,1,gl.RGBA,gl.FLOAT,0);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+ f.s=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);f.id=stamp;f.dt=owed;owed=0;gl.flush()}
+let owed=0;const buf=new Float32Array(40);
+function collect(){for(const f of pbos)if(f.s){const st=gl.clientWaitSync(f.s,0,0);if(st!==gl.ALREADY_SIGNALED&&st!==gl.CONDITION_SATISFIED)continue;
+ gl.deleteSync(f.s);f.s=null;gl.bindBuffer(gl.PIXEL_PACK_BUFFER,f.b);gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,buf);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);if(f.id===stamp)heard(f.dt)}}
+function heard(dt){for(let k=1;k<=L;k++)rk[k]=buf[4*k];nuc=buf[0];R=Math.hypot(buf[1],buf[2]);ang=Math.atan2(buf[2],buf[1]);peak=Math.max(peak,R);
+ if(mode!=='run')return;
+ if(gen&&nuc<.3){lost=5;gen=0;q=-1;clock=1;spans=[];hold=0;peak=R;sound.fall();return}
+ hold=R>LOCK?hold+dt:0;if(hold>HOLD)promote()}
+function promote(){const now=tNow;if(gen)spans.push(now-lastAt);else began=now;lastAt=now;
+ const nq=(gen*2+1+(Math.random()*2|0))%4;
+ const old=gen;gen++;q=nq;run(G.promo,{});stamp++;hold=0;simSince=0;peak=0;
+ const c=turn(axis(),ang+spin,VERT[q]).map(x=>x*.5);Cd=c.map((x,i)=>x+C[i]/2);C=[...Cd];u+=1;u0=u;
+ clock=Math.pow(P.lam,gen);sound.lock(old)}
+function forecast(){const n=spans.length;if(n<2)return null;const m=Math.min(3,n-1),rho=Math.pow(spans[n-1]/spans[n-1-m],1/m);
+ if(rho>.985)return{rho,left:Infinity};return{rho,left:Math.max(0,spans[n-1]*rho/(1-rho)-(tNow-lastAt))}}
+function gas(){gen=0;q=-1;u=0;C=[0,0,0];clock=1;spans=[];hold=0;over=0;lost=0;peak=0;R=0;simSince=0;run(G.init,{});stamp++}
+
+/* ---------- sound: one voice per scale, a Shepard ladder tied to the zoom ---------- */
+const sound={ac:null,on:false,
+ start(){if(!this.ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const ac=this.ac=new A();
+  const out=ac.createDynamicsCompressor();out.threshold.value=-16;out.ratio.value=5;out.connect(ac.destination);
+  this.vol=ac.createGain();this.vol.gain.value=0;this.vol.connect(out);this.main=ac.createGain();this.main.connect(this.vol);
+  this.lp=ac.createBiquadFilter();this.lp.type='lowpass';this.lp.frequency.value=500;this.lp.connect(this.main);
+  const len=ac.sampleRate*3.2|0,ir=ac.createBuffer(2,len,ac.sampleRate);for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3)}
+  const rv=ac.createConvolver();rv.buffer=ir;const wet=ac.createGain();wet.gain.value=.5;this.lp.connect(rv);this.hit=ac.createGain();this.hit.connect(rv);this.hit.connect(this.main);rv.connect(wet);wet.connect(this.main);
+  this.v=Array.from({length:10},(_,i)=>{const g=ac.createGain(),p=ac.createStereoPanner();g.gain.value=0;p.pan.value=Math.sin(i*2.4)*.55;g.connect(p);p.connect(this.lp);
+   const os=[1,1,1.5].map((m,n)=>{const o=ac.createOscillator(),k=ac.createGain();o.type=n==2?'sine':'triangle';k.gain.value=n==2?.45:.5;o.connect(k);k.connect(g);o.start();return[o,m]});return{g,os}});
+  const nb=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const n=ac.createBufferSource();n.buffer=nb;n.loop=true;this.bp=ac.createBiquadFilter();this.bp.type='bandpass';this.bp.Q.value=.8;this.ng=ac.createGain();this.ng.gain.value=0;n.connect(this.bp);this.bp.connect(this.ng);this.ng.connect(this.main);n.start()}
+  this.ac.resume().catch(()=>{});this.set(true)},
+ set(b){if(!this.ac&&b)return this.start();this.on=b;$('snd').setAttribute('aria-pressed',b);if(this.ac){if(b)this.ac.resume().catch(()=>{});this.vol.gain.setTargetAtTime(b?.75:0,this.ac.currentTime,.12)}},
+ tick(){if(!this.ac||!this.on)return;const t=this.ac.currentTime,s=Math.min(.06,.3/clock)+.01;
+  for(let i=0;i<10;i++){const v=this.v[i],j=(((i+gen)%10)+10)%10;/* absolute level → place on the ladder */
+   const p=j-u,r=j<L?rk[L-j]:0,env=j<L?Math.exp(-(((p-2.4)/1.75)**2)):0,f=41.2*Math.pow(2,clamp(p,-3,8));
+   v.g.gain.setTargetAtTime(env*(.03+.17*r*r)*(j<P.dep?1:.35),t,s*2);
+   v.os.forEach(([o,m],n)=>{o.frequency.setTargetAtTime(f*m,t,s);o.detune.setTargetAtTime((n-1)*(1-r)*(70+i*9)+(n-1)*3,t,.08)})}
+  this.lp.frequency.setTargetAtTime(260+3800*R*R+400*Math.log2(clock+1),t,.15);
+  this.bp.frequency.setTargetAtTime(180+900*P.kap+(pens?1400:0),t,.2);this.ng.gain.setTargetAtTime(.055*(1-R)+(pens?.05:0),t,.15)},
+ lock(g){if(!this.ac||!this.on)return;const ac=this.ac,t=ac.currentTime,k=ac.createOscillator(),e=ac.createGain(),d=clamp(1.4/clock,.06,1.4);
+  k.frequency.setValueAtTime(130,t);k.frequency.exponentialRampToValueAtTime(34,t+d*.4);e.gain.setValueAtTime(.55,t);e.gain.exponentialRampToValueAtTime(.001,t+d);k.connect(e);e.connect(this.hit);k.start(t);k.stop(t+d);
+  [2,3].forEach(o=>{const b=ac.createOscillator(),h=ac.createGain();b.frequency.value=164.8*o*[1,1.25,1.5,1.875][g%4];h.gain.setValueAtTime(.09,t);h.gain.exponentialRampToValueAtTime(.0005,t+d*2.2);b.connect(h);h.connect(this.hit);b.start(t);b.stop(t+d*2.2)})},
+ fall(){if(!this.ac||!this.on)return;const ac=this.ac,t=ac.currentTime,k=ac.createOscillator(),e=ac.createGain();k.frequency.setValueAtTime(220,t);k.frequency.exponentialRampToValueAtTime(28,t+2.4);e.gain.setValueAtTime(.3,t);e.gain.exponentialRampToValueAtTime(.001,t+2.6);k.connect(e);e.connect(this.hit);k.start(t);k.stop(t+2.6)},
+ cut(){if(this.ac)this.main.gain.setTargetAtTime(0,this.ac.currentTime,.02)},
+ ping(){if(!this.ac||!this.on)return;const ac=this.ac,t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.value=329.6;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.6);g.gain.exponentialRampToValueAtTime(.0005,t+7);o.connect(g);g.connect(this.vol);o.start(t);o.stop(t+7)},
+ back(){if(this.ac)this.main.gain.setTargetAtTime(1,this.ac.currentTime,.8)}};
+
+/* ---------- theory: self-consistent locked state for the very frequencies in use ---------- */
+const curve=(()=>{const cs=Array.from({length:1500},(_,i)=>DELTA*Math.tan(Math.PI/2*(i+.5)/1500*CUT)),o=[];
+ for(let i=0;i<240;i++){const A=.02*Math.pow(3000,i/239);let r=0;for(const c of cs){if(c>=A)break;r+=Math.sqrt(1-(c/A)**2)}o.push([A,r/1500])}return o})();
+let branch=[],fold=1,about1='alp';
+function solve(){branch=curve.map(([A,r])=>[A/(2*DELTA*KC*r*(1+P.alp*r*r)),r]);let m=9;for(const[k]of branch)m=Math.min(m,k);fold=m}
+
+/* ---------- instruments ---------- */
+const dia=$('phase'),dx=dia.getContext('2d'),st=$('strip'),sx=st.getContext('2d');let trail=[];
+const INK='#f3e9dc',HOT='#ff6a3d';
+function fit(c,x){const d=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);return[w,h]}
+const FONT='13px Geist,"Helvetica Neue",Arial,sans-serif';
+function drawDia(){const[w,h]=fit(dia,dx),b=h-20,X=k=>8+k/2*(w-16),Y=r=>b-r*(b-22);dx.font=FONT;dx.lineWidth=1;
+ dx.strokeStyle='#f3e9dc33';dx.beginPath();dx.moveTo(X(0),b);dx.lineTo(X(2),b);dx.stroke();
+ if(fold<.985){dx.fillStyle='#ff6a3d1f';dx.fillRect(X(fold),Y(1),X(1)-X(fold),b-Y(1))}
+ dx.setLineDash([2,4]);dx.beginPath();dx.moveTo(X(1),b);dx.lineTo(X(1),Y(1));dx.stroke();
+ for(const un of[1,0]){dx.setLineDash(un?[4,4]:[]);dx.strokeStyle=un?'#f3e9dc77':'#f3e9dcaa';dx.lineWidth=1.5;dx.beginPath();let pen=0;
+  for(let i=1;i<branch.length;i++){const[a,r]=branch[i-1],[c,s]=branch[i],isU=c<a-1e-5;if(isU==!!un&&c<2.02&&a<2.02){if(!pen)dx.moveTo(X(a),Y(r));dx.lineTo(X(c),Y(s));pen=1}else pen=0}dx.stroke()}
+ dx.setLineDash([]);dx.lineWidth=2;for(let i=1;i<trail.length;i++){const[a,r]=trail[i-1],[c,s]=trail[i];if(Math.abs(s-r)>.3&&!(Math.abs(a-c)<.001&&trail[i][2]))continue;dx.strokeStyle=`rgba(255,106,61,${.7*i/trail.length})`;dx.beginPath();dx.moveTo(X(a),Y(r));dx.lineTo(X(c),Y(s));dx.stroke()}
+ const x=X(P.kap),y=Y(R);dx.strokeStyle=HOT;dx.beginPath();dx.moveTo(x,b);dx.lineTo(x,y);dx.stroke();dx.fillStyle=HOT;dx.beginPath();dx.arc(x,y,7,0,TAU);dx.fill();
+ dx.beginPath();dx.moveTo(x,b-1);dx.lineTo(x-6,b+7);dx.lineTo(x+6,b+7);dx.fill();
+ dx.fillStyle=INK;dx.textAlign='left';dx.fillText('Order '+R.toFixed(2),8,12);dx.textAlign='right';dx.fillText('Coupling '+P.kap.toFixed(2),w-8,12);
+ dx.fillStyle='#b3a69c';dx.textAlign='center';if(Math.abs(X(1)-x)>34)dx.fillText('critical',X(1),h-5);
+ if(P.kap<.6&&!gen&&mode==='run'){const a=calm?0:Math.sin(tNow*3)*4;dx.fillStyle=INK;dx.textAlign='left';dx.fillText('drag  →',x+14+a,b-8)}}
+let span=30;
+function drawStrip(){const[w,h]=fit(st,sx),y=20;sx.font=FONT;const f=forecast(),el=gen?tNow-began:0;
+ const goal=f&&isFinite(f.left)?(el+f.left)*1.0:Math.max(24,el*1.3);span+=(goal-span)*.12;const X=t=>Math.min(1,t/span)*(w-(f&&isFinite(f.left)?64:0));
+ sx.strokeStyle='#f3e9dc33';sx.beginPath();sx.moveTo(0,y);sx.lineTo(w,y);sx.stroke();
+ if(gen){sx.fillStyle=INK;sx.fillRect(0,y-1,X(el),2);let t=0;for(let i=-1;i<spans.length;i++){if(i>=0)t+=spans[i];sx.fillRect(X(t),y-9,1.5,18)}}
+ if(f&&isFinite(f.left)){const x=X(span);sx.fillStyle=HOT;sx.fillRect(x,0,2,30);sx.textAlign='left';sx.fillText('horizon',x+8,13)}}
+const secs=t=>t<10?t.toFixed(t<1?2:1)+' s':Math.round(t)+' s';
+let said='',sayAt=-9;
+function narrate(){let s;const f=forecast(),win=fold<.985&&P.kap>fold&&P.kap<1;
+ if(lost>0)s='Order lost. The nucleus came apart, and the clock fell back with it.';
+ else if(pens&&tool==='shock')s='Scrambling the phases you touch. Watch whether the rest pulls them back.';
+ else if(pens&&tool==='seed')s='Aligning the phases you touch.';
+ else if(!gen){s=R>LOCK?'Locked. The whole now moves as one thing.':R>.3&&P.kap>=fold?'Order is spreading. Agreement makes agreement stronger.':P.kap<Math.min(fold,.98)?(P.kap<.7?'Each point keeps its own time. Small groups agree by chance, then drift apart.':'Close. Clusters form and dissolve, but none can recruit the rest.'):win?'Two futures are stable here. Left alone it stays gas. Sweep Seed order through it until it tips.':'Past critical. Disorder is no longer stable.'}
+ else if(simSince>26)s=win?'It can hold itself together here, but it can’t recruit the rest.':'It is struggling to recruit the rest.';
+ else if(gen===1)s='The whole you made is now one quarter of a larger one. It has to convert the rest.';
+ else if(P.kap<1&&win)s='Coupling is below where this began. It no longer needs what started it.';
+ else if(f&&!isFinite(f.left))s='Each generation takes about as long as the last. This can go on forever.';
+ else if(f)s=f.left<6?'Do you want to stop it? Drag coupling to zero.':'Same step, shorter each time. The horizon is where the durations add up to.';
+ else s='Again, from the outside, it is a single part.';
+ if(s!==said&&(tNow-sayAt>1.6||lost>0)){said=s;sayAt=tNow;$('say').textContent=s}
+ const g='Generation '+gen;if($('gen').textContent!==g)$('gen').textContent=g;
+ $('eta').textContent=!gen?'':!f?'':isFinite(f.left)?'last '+secs(spans[spans.length-1])+', horizon in '+secs(f.left):'last '+secs(spans[spans.length-1])+', no horizon';
+ rungs.forEach((e,i)=>{e.style.setProperty('--r',rk[L-i].toFixed(3));e.className=i<P.dep?'':'off'})}
+function labels(){solve();for(const k of['alp','dep','lam']){const e=$(k);e.value=P[k];e.style.setProperty('--p',(P[k]-e.min)/(e.max-e.min)*100+'%')}$('kap').value=P.kap;
+ $('alpO').textContent=P.alp.toFixed(1);$('depO').textContent=P.dep+'/'+L;$('lamO').textContent=P.lam.toFixed(2);
+ $('alpS').textContent=fold<.985?`Order feeds itself. Ignites at 1.00, then survives down to ${fold.toFixed(2)}.`:'Order adds little to itself. The change is gradual and reversible.';
+ $('depS').textContent=P.dep===1?'It hears only the whole. Order has no small place to start.':P.dep===L?'It hears every scale, from groups of four up to the whole.':`It hears the largest ${P.dep} scales of itself, down to groups of ${(4**(L-P.dep+1)).toLocaleString('en')}.`;
+ $('lamS').textContent=P.lam<1.005?'Every generation takes equally long. There is no horizon.':`Each runs ${Math.round((P.lam-1)*100)}% faster. All of them together take ${(1/(1-1/P.lam)).toFixed(1)} times the first.`;$('why').textContent=$(about1+'S').textContent}
+
+/* ---------- input ---------- */
+for(const k of['kap','alp','dep','lam'])$(k).addEventListener('input',e=>{P[k]=+e.target.value;if(k!=='kap')about1=k;labels()});
+{let d=0;const set=e=>{const b=dia.getBoundingClientRect();P.kap=Math.round(clamp((e.clientX-b.left-8)/(b.width-16),0,1)*200)/100;labels()};
+ dia.addEventListener('pointerdown',e=>{d=1;dia.setPointerCapture(e.pointerId);set(e);$('kap').focus({preventScroll:true})});dia.addEventListener('pointermove',e=>d&&set(e));for(const n of['pointerup','pointercancel'])dia.addEventListener(n,()=>d=0)}
+const ring=$('ring'),penR=()=>.32*Math.min(1,W_/H_*1.3);
+function setTool(t){tool=t;cv.dataset.tool=t;ring.className='';for(const b of document.querySelectorAll('[data-t]'))b.setAttribute('aria-pressed',b.dataset.t===t)}
+for(const b of document.querySelectorAll('[data-t]'))b.onclick=()=>setTool(b.dataset.t);
+{let px=0,py=0,down=0;const at=e=>{const w=innerWidth,h=innerHeight,r=penR()*h/2;pen=[e.clientX/w*2-1,1-e.clientY/h*2];ring.style.width=ring.style.height=2*r+'px';ring.style.transform=`translate(${e.clientX-r}px,${e.clientY-r}px)`;ring.className=tool==='look'?'':'on '+tool};
+ cv.addEventListener('pointerdown',e=>{down=1;cv.setPointerCapture(e.pointerId);px=e.clientX;py=e.clientY;at(e);if(tool!=='look')pens=1});
+ cv.addEventListener('pointermove',e=>{at(e);if(!down||tool!=='look')return;vy=(e.clientX-px)*.005;vp=(e.clientY-py)*.005;yaw+=vy;pit=clamp(pit+vp,-1.4,1.4);px=e.clientX;py=e.clientY});
+ for(const n of['pointerup','pointercancel'])cv.addEventListener(n,e=>{down=0;pens=0;if(e.pointerType!=='mouse')ring.className=''});cv.addEventListener('pointerleave',()=>ring.className='')}
+function reset(){P.kap=.5;labels();trail=[];gas();lastAt=tNow}
+$('res').onclick=reset;$('snd').onclick=()=>sound.set(!sound.on);
+const about=b=>{$('about').classList.toggle('show',b);if(b){$('about').scrollTop=0;$('about').focus({preventScroll:true})}else $('abt').focus()};$('abt').onclick=()=>about(true);$('cls').onclick=()=>about(false);
+const begin=s=>{if(s)sound.start();body.classList.remove('intro');mode='run';sayAt=-9};$('b1').onclick=()=>begin(true);$('b0').onclick=()=>begin(false);
+$('again').onclick=()=>{if(mode!=='white')return;mode='birth';mt=0;$('end').classList.remove('show');P.kap=.5;labels();trail=[];gas();sound.back()};
+addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key.toLowerCase();if(k==='escape'){if($('about').classList.contains('show'))about(false);body.classList.remove('bare');return}
+ if(mode==='gas'||$('about').classList.contains('show'))return;
+ if(k==='1')setTool('look');if(k==='2')setTool('seed');if(k==='3')setTool('shock');if(k==='m')sound.set(!sound.on);if(k==='h')body.classList.toggle('bare');if(k==='r'&&mode==='run')reset();if(k==='?')about(true)});
+
+/* ---------- frame ---------- */
+function size(){const dpr=Math.min(devicePixelRatio||1,2),w=innerWidth,h=innerHeight;let s=dpr*scale;s=Math.min(s,Math.sqrt(3.2e6/(w*h)));const a=Math.max(2,Math.round(w*s)),b=Math.max(2,Math.round(h*s));
+ ysh=w<=620?.3:body.classList.contains('bare')?0:.14;
+ if(hdr&&hdr.w===a&&hdr.h===b)return;cv.width=a;cv.height=b;W_=a;H_=b;if(hdr)hdr.t.forEach((t,i)=>{gl.deleteTexture(t);gl.deleteFramebuffer(hdr.f[i])});
+ const lev=Math.floor(Math.log2(Math.max(a,b)))+1,t=[0,1,2].map(i=>tex(a,b,gl.RGBA16F,i?lev:1,i?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR,gl.LINEAR));hdr={w:a,h:b,t,f:t.map(x=>fbo(x)),i:1};
+ for(const f of hdr.f){gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT)}}
+let judged=0,lapse=1,last=0,ft=16,cnt=0,ys=null;
+function frame(ms){requestAnimationFrame(frame);const raw=last?(ms-last)/1000:.016;last=ms;const dt=Math.min(raw,.1);tNow+=dt;T+=dt;cnt++;
+ // Adapt once to a slow GPU, then only by resolution.
+ if(raw<.4)ft+=(raw*1000-ft)*.05;if(cnt>=70&&!judged&&(judged=1)&&ft>36&&L===9&&!gen&&R<.3&&!fixed){lattice(8);gas();labels()}
+ if(cnt>120&&cnt%60===0){if(ft>28&&scale>.5)scale*=.85;else if(ft<17.5&&scale<1)scale=Math.min(1,scale*1.06)}
+ size();const live=!$('about').classList.contains('show');
+ lost=Math.max(0,lost-dt);clock+=(gen?Math.pow(P.lam,gen)-clock:1-clock)*.2;
+ // Growth out of pure noise is exponential but slow near threshold, so that first incubation alone runs as a time-lapse.
+ lapse+=((mode==='run'&&!gen&&P.kap>1&&R<.35?3.5:1)-lapse)*.08;const want=dt*RATE*(mode==='run'?clock*lapse:1);let n=Math.ceil(want/DT);
+ if(mode==='run'&&gen>3&&spans.length>2&&(n>MAXSTEP||spans[spans.length-1]<.13))over=n>MAXSTEP?2:1;
+ n=clamp(n,1,MAXSTEP);const h=Math.min(want/n,DT);
+ if(live&&mode!=='white'){const pm=pens&&pen&&mode==='run'?(tool==='shock'?-1:1):0;
+  for(let i=0;i<n;i++)run(G.step,{dt:h,K:2*DELTA*KC*P.kap,al:P.alp,dep:P.dep,uPen:[...(pen||[0,0]),penR(),pm]});simSince+=h*n;collect();measure(h*n)}
+ spin=(spin+dt*(calm?.1:.24)*Math.min(3,1+Math.log2(Math.max(1,clock))*.35))%TAU;
+ const uOld=u;u*=Math.exp(-dt*.5*clock);if(u<.0005)u=0;const w=u?(Math.pow(2,u)-1)/(Math.pow(2,u0)-1):0;C=Cd.map(x=>x*w);const flow=clamp(uOld-u,0,.2);
+ if(!calm)yaw+=dt*.05;yaw+=vy*.9*(pens?0:1)*(vy?dt*8:0);vy*=Math.exp(-dt*5);
+ // horizon: collapse → one dot on white → that dot opens as gas
+ mt+=dt;
+ if(over&&mode==='run'){const why=over===2?'the next would need more steps than this device can compute between two frames':'the next would be too short to show';over=0;mode='fall';mt=0;pens=0;const n=spans[spans.length-1];$('e1').textContent=`Generation ${gen} took ${n.toFixed(2)} seconds. The first took ${spans[0].toFixed(1)}. All ${gen} fit in ${Math.round(tNow-began)} seconds, and ${why}.`}
+ if(mode==='fall'){const x=clamp(mt/(calm?2.6:1.9),0,1);shrink=Math.pow(2,-x*x*9);W=clamp((x-.55)/.45,0,1);W=W*W*(3-2*W);dotR=.012*W;if(x>=1){mode='white';mt=0;body.classList.add('white');sound.cut();setTimeout(()=>{sound.ping();$('end').classList.add('show')},1500);setTimeout(()=>$('again').focus({preventScroll:true}),3200)}else if(mt>.2&&sound.ac)sound.main.gain.setTargetAtTime(Math.max(.02,1-x),sound.ac.currentTime,.05)}
+ if(mode==='birth'){const x=clamp(mt/3.2,0,1),e=x*x*(3-2*x);W=1-clamp(x*2.2,0,1);dotR=.012*(1+x*4)*(W>0?1:0);shrink=Math.pow(2,-9*(1-e)**2);if(x>.5)body.classList.remove('white');if(x>=1){mode='run';mt=0;W=dotR=0;shrink=1;sayAt=-9}}
+ if(ys===null)ys=ysh;ys+=(ysh-ys)*.08;const keep=ysh;ysh=ys;
+ // points
+ gl.bindFramebuffer(gl.FRAMEBUFFER,hdr.f[0]);gl.viewport(0,0,W_,H_);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);bind(0,sim[cur].Z);bind(1,sim[cur].S);
+ const px=H_*(N===512?.0042:1.92/N);use(G.pt,{...uni(),uPx:px,uSize:1,uGain:(N===512?.15:.24)*Math.max(.12,shrink),uFlow:1.6});gl.drawArrays(gl.POINTS,0,N*N);gl.disable(gl.BLEND);
+ // the image also feeds on itself: persistence = order × self-reference
+ const a=hdr.i,b=3-a,g=calm?.2:clamp(.28+.5*R*P.alp/6+.12*Math.min(1,Math.log2(clock)/5),0,.86);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,hdr.f[b]);bind(0,hdr.t[0]);bind(1,hdr.t[a]);use(G.acc,{A:0,B:1,R:[W_,H_],g,z:Math.pow(2,flow)*(1-.004*R),ys});gl.drawArrays(gl.TRIANGLES,0,3);hdr.i=b;
+ bind(0,hdr.t[b]);gl.generateMipmap(gl.TEXTURE_2D);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W_,H_);use(G.out,{A:0,R:[W_,H_],W,dot_:dotR,ys,T,ord:R});gl.drawArrays(gl.TRIANGLES,0,3);ysh=keep;
+ if(mode==='run'){const l=trail[trail.length-1];if(!l||Math.abs(l[0]-P.kap)>.004||Math.abs(l[1]-R)>.01)trail.push([P.kap,R,1]);if(trail.length>420)trail.shift();if(cnt%2===0&&!body.classList.contains('bare')){drawDia();drawStrip();narrate()}}
+ sound.tick()}
+const fixed=/[?&]n=(128|256|512)/.exec(location.search);
+lattice(fixed?Math.log2(+fixed[1]):(Math.min(innerWidth,innerHeight)<500?8:9));P.dep=L;gas();labels();
+// Expose the live state for the curious (and for tests).
+window.takeoff={P,labels,setTool,reset,get state(){return{mode,gen,R,nuc,clock,L,u,spans:[...spans],rk:[...rk],fold,forecast:forecast(),ft,scale,err:gl.getError()}}};
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();$('fail').style.display='grid'});
+const h=window.claude?.hot;h?.snapshot?.(()=>({P:{...P}}));const go=d=>{if(d&&d.P){Object.assign(P,d.P);P.dep=Math.min(P.dep,L);labels()}requestAnimationFrame(frame)};h?.ready?h.ready(go):go(h?.data);
+}
+</script>
+</body>
+</html>
